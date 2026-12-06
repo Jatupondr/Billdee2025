@@ -204,12 +204,12 @@ export default function PosthubLicenses() {
                     <td className="py-3 pr-3 text-muted-foreground">{(r.note && NOTE[r.note]) || r.note || "-"}</td>
                     <td className="py-3">
                       <div className="flex flex-wrap gap-2">
-                        {r.state !== "forever" && (
+                        {r.state !== "forever" && r.status !== "revoked" && (
                           <button type="button" className={cn(btn, "border-blue-600 text-blue-600")} onClick={() => setDlg({ kind: "extend", row: r })}>
                             เพิ่มวัน
                           </button>
                         )}
-                        {r.state !== "forever" && (
+                        {r.state !== "forever" && r.status !== "revoked" && (
                           <button type="button" className={cn(btn, "border-border")} onClick={() => setDlg({ kind: "expiry", row: r })}>
                             ตั้งวันหมด
                           </button>
@@ -284,7 +284,8 @@ function ExtendDialog({ row, busy, onClose, onSave }: { row: Row | null; busy: b
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   // ยังไม่หมด = ต่อจากวันหมดเดิม, หมดแล้ว/ลูกค้าใหม่ = นับจากวันนี้ (ตรงกับ server)
   const current = row?.expiresAt ? Date.parse(row.expiresAt) : 0;
-  const newExp = new Date(Math.max(Date.now(), current) + (valid ? days : 0) * DAY_MS);
+  const pending = row && !row.expiresAt && row.pendingDays ? row.pendingDays : 0; // วันที่ค้างไว้ของลูกค้าที่ยังไม่เคยเข้าใช้
+  const newExp = new Date(Math.max(Date.now(), current) + (pending + (valid ? days : 0)) * DAY_MS);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-md">

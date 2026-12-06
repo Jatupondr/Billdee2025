@@ -109,6 +109,23 @@ describe("posthub admin service", () => {
     await expect(admin.extend("not-an-email", 30)).rejects.toMatchObject({ status: 400 });
   });
 
+  it("revoked customer: add days / set expiry refused, set-expiry never sent (it would un-revoke)", async () => {
+    const calls = fakeServer(() => [200, { ok: true, license: lic({ status: "revoked" }) }]);
+    await expect(admin.extend("a@b.co", 30)).rejects.toMatchObject({ status: 400 });
+    await expect(admin.setExpiryAt("a@b.co", "2027-01-31T00:00:00Z")).rejects.toMatchObject({ status: 400 });
+    expect(calls.some((c) => c.path === "/admin/emails/set-expiry")).toBe(false);
+  });
+
+  it("extend: a not-yet-signed-in customer keeps the pending days", async () => {
+    const calls = fakeServer((c) =>
+      c.path === "/admin/emails/info"
+        ? [200, { ok: true, license: lic({ expires_at: null, activated_at: null, pending_days: 30 }) }]
+        : [200, { ok: true, license: lic({ expires_at: c.body.expiresAt }) }],
+    );
+    await admin.extend("a@b.co", 7);
+    expect(calls.at(-1)!.body.expiresAt).toBe(new Date(NOW.getTime() + 37 * DAY).toISOString());
+  });
+
   it("set expiry: future only, within 3 years", async () => {
     fakeServer((c) => (c.path === "/admin/emails/info" ? [200, { ok: true, license: lic() }] : [200, { ok: true, license: lic() }]));
     await expect(admin.setExpiryAt("a@b.co", "2026-12-01T00:00:00Z")).rejects.toMatchObject({ status: 400 });

@@ -60,6 +60,11 @@ function toRow(lic: PosthubLicense, now: number): AdminLicenseRow {
   };
 }
 
+/** set-expiry ของ Worker ตั้ง status เป็น active เสมอ จึงห้ามใช้กับลูกค้าที่ระงับอยู่ (ไม่งั้นปลดระงับโดยไม่ตั้งใจ) */
+function assertNotRevoked(lic: PosthubLicense | null) {
+  if (lic?.status === "revoked") throw new BillingError(400, "ลูกค้าถูกระงับอยู่ กดยกเลิกระงับก่อน แล้วค่อยเพิ่มวัน");
+}
+
 /** แปลงข้อผิดพลาดจาก Worker เป็นข้อความไทย (ไม่ส่ง body ของ Worker ต่อ) */
 async function call<T>(fn: () => Promise<T>): Promise<T> {
   try {
@@ -94,8 +99,11 @@ export async function extend(rawEmail: unknown, rawDays: unknown): Promise<Admin
   const now = deps.now().getTime();
   const lic = await call(() => ph.info(email));
   if (lic?.plan === "forever") throw new BillingError(400, "ลูกค้าแบบถาวร ไม่ต้องเพิ่มวัน");
+  assertNotRevoked(lic);
   const current = lic?.expires_at ? Date.parse(lic.expires_at) : 0;
-  const expiresAt = new Date(Math.max(now, Number.isFinite(current) ? current : 0) + days * DAY_MS);
+  // ยังไม่เคยเข้าใช้ (ระบบเก่า): วันที่ค้างไว้ยังเป็นของลูกค้า set-expiry จะล้าง pending_days จึงบวกให้ก่อน
+  const pending = !lic?.expires_at && lic?.pending_days ? lic.pending_days * DAY_MS : 0;
+  const expiresAt = new Date(Math.max(now, Number.isFinite(current) ? current : 0) + pending + days * DAY_MS);
   if (expiresAt.getTime() > now + MAX_AHEAD_MS) throw new BillingError(400, "วันหมดอายุใหม่เกิน 3 ปีจากวันนี้ เซิร์ฟเวอร์ไม่รับ");
   return toRow(await call(() => ph.setExpiry(email, expiresAt, "admin")), now);
 }
@@ -110,6 +118,7 @@ export async function setExpiryAt(rawEmail: unknown, rawDate: unknown): Promise<
   const ph = client();
   const lic = await call(() => ph.info(email));
   if (lic?.plan === "forever") throw new BillingError(400, "ลูกค้าแบบถาวร ไม่ต้องตั้งวันหมดอายุ");
+  assertNotRevoked(lic);
   return toRow(await call(() => ph.setExpiry(email, new Date(at), "admin")), now);
 }
 
