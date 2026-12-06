@@ -20,6 +20,7 @@ import {
   ShieldCheckIcon,
   PackageIcon,
   WalletIcon,
+  KeyIcon,
 } from "@phosphor-icons/react";
 import { SidebarOptInForm } from "./sidebar-opt-in-form";
 import { NavMainAdmin } from "./nav-main-admin";
@@ -115,6 +116,12 @@ const data = {
       title: "แจ้งชำระเงิน",
       url: "/admin/payments",
       icon: ReceiptIcon,
+      isActive: false,
+    },
+    {
+      title: "License PostHub",
+      url: "/admin/posthub",
+      icon: KeyIcon,
       isActive: false,
     },
   ],

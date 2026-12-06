@@ -64,6 +64,41 @@ export class Posthub {
     if (!data?.ok) throw new Error(`posthub set-expiry: ${data?.code ?? status}`);
     return data.license as PosthubLicense;
   }
+
+  // ---- หน้าแอดมิน License PostHub ----
+  private async action(path: string, body: Record<string, unknown>): Promise<PosthubLicense> {
+    const { status, data } = await this.post(path, body);
+    if (!data?.ok) throw new PosthubError(path, data?.code ?? String(status));
+    return data.license as PosthubLicense;
+  }
+
+  /** จำนวนเครื่องสูงสุด 1–10 */
+  setDevices(email: string, max: number) {
+    return this.action("/admin/emails/set-devices", { email, max });
+  }
+
+  /** n = ลำดับเครื่องตามที่ devices[] คืนมา (เริ่มที่ 1) */
+  removeDevice(email: string, n: number) {
+    return this.action("/admin/emails/remove-device", { email, n });
+  }
+
+  revoke(email: string) {
+    return this.action("/admin/emails/revoke", { email });
+  }
+
+  unrevoke(email: string) {
+    return this.action("/admin/emails/unrevoke", { email });
+  }
+}
+
+/** ข้อผิดพลาดจากเซิร์ฟเวอร์ License (code เช่น NOT_FOUND, BAD_REQUEST, UNAUTHORIZED) */
+export class PosthubError extends Error {
+  constructor(
+    path: string,
+    readonly code: string,
+  ) {
+    super(`posthub ${path}: ${code}`);
+  }
 }
 
 /** วันหมดอายุที่ใช้ได้จริง (forever = null) */

@@ -3,6 +3,7 @@ import { betterAuth } from "../../plugins/better-auth";
 import { isCycle, isProduct } from "./plans";
 import * as billing from "./service";
 import { BillingError } from "./service";
+import * as posthubAdmin from "./posthub-admin";
 
 function fail(set: any, e: unknown) {
   if (e instanceof BillingError) {
@@ -143,6 +144,98 @@ export const billingRoutes = new Elysia({ prefix: "/billing" })
       }
     },
     { admin: true, params: t.Object({ id: t.String() }), detail: { tags: ["Billing"], summary: "ลองต่ออายุ PostHub ใหม่ (แอดมิน)" } },
+  )
+  // ---- License PostHub (แอดมิน) — คุยกับเซิร์ฟเวอร์ License ด้วย token ฝั่ง server ----
+  .get(
+    "/admin/posthub",
+    async ({ set }: any) => {
+      try {
+        return { rows: await posthubAdmin.listLicenses() };
+      } catch (e) {
+        return fail(set, e);
+      }
+    },
+    { admin: true, detail: { tags: ["Billing"], summary: "ลูกค้า PostHub ทั้งหมด (แอดมิน)" } },
+  )
+  .post(
+    "/admin/posthub/extend",
+    async ({ body, set }: any) => {
+      try {
+        return { data: await posthubAdmin.extend(body.email, body.days) };
+      } catch (e) {
+        return fail(set, e);
+      }
+    },
+    {
+      admin: true,
+      body: t.Object({ email: t.String({ maxLength: 254 }), days: t.Number() }),
+      detail: { tags: ["Billing"], summary: "เพิ่มวัน PostHub (แอดมิน)" },
+    },
+  )
+  .post(
+    "/admin/posthub/expiry",
+    async ({ body, set }: any) => {
+      try {
+        return { data: await posthubAdmin.setExpiryAt(body.email, body.expiresAt) };
+      } catch (e) {
+        return fail(set, e);
+      }
+    },
+    {
+      admin: true,
+      body: t.Object({ email: t.String({ maxLength: 254 }), expiresAt: t.String({ maxLength: 40 }) }),
+      detail: { tags: ["Billing"], summary: "ตั้งวันหมดอายุ PostHub (แอดมิน)" },
+    },
+  )
+  .post(
+    "/admin/posthub/devices",
+    async ({ body, set }: any) => {
+      try {
+        return { data: await posthubAdmin.setDevices(body.email, body.max) };
+      } catch (e) {
+        return fail(set, e);
+      }
+    },
+    {
+      admin: true,
+      body: t.Object({ email: t.String({ maxLength: 254 }), max: t.Number() }),
+      detail: { tags: ["Billing"], summary: "จำนวนเครื่อง PostHub (แอดมิน)" },
+    },
+  )
+  .post(
+    "/admin/posthub/remove-device",
+    async ({ body, set }: any) => {
+      try {
+        return { data: await posthubAdmin.removeDevice(body.email, body.n) };
+      } catch (e) {
+        return fail(set, e);
+      }
+    },
+    {
+      admin: true,
+      body: t.Object({ email: t.String({ maxLength: 254 }), n: t.Number() }),
+      detail: { tags: ["Billing"], summary: "ลบเครื่อง PostHub (แอดมิน)" },
+    },
+  )
+  .post(
+    "/admin/posthub/:action",
+    async ({ params, body, set }: any) => {
+      try {
+        if (params.action !== "revoke" && params.action !== "unrevoke") {
+          set.status = 404;
+          return { message: "ไม่พบคำสั่งนี้" };
+        }
+        return { data: await posthubAdmin.setRevoked(body.email, params.action === "revoke") };
+      } catch (e) {
+        return fail(set, e);
+      }
+    },
+    {
+      admin: true,
+      params: t.Object({ action: t.String() }),
+      body: t.Object({ email: t.String({ maxLength: 254 }) }),
+      detail: { tags: ["Billing"], summary: "ระงับ / ยกเลิกระงับ PostHub (แอดมิน)" },
+    },
   )
   // ---- เทเลแกรมเรียกเข้ามา (ตรวจรหัสลับใน header ทุกครั้ง) ----
   .post(
